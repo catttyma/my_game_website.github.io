@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>3D 地鐵跑酷原型 - 完整模組化版</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Shippori+Mincho+B1:wght@700;800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+</head>
+<body>
+
+    <div id="score-card" class="hud">
+        <div>距離<span class="stat-value"><span id="distance">0</span> m</span></div>
+        <div>得分<span class="stat-value" id="score">0</span></div>
+        <div>金幣<span class="stat-value">🪙 <span id="wallet">0</span></span><small class="stat-note">本局 +<span id="run-coins">0</span></small></div>
+        <div>最高<span class="stat-value" id="best-score">0</span></div>
+    </div>
+
+    <div id="combo-badge" class="hud" hidden aria-live="polite">
+        <div class="combo-top">
+            <span id="combo-count">0 PTS</span>
+            <span id="combo-multiplier">×2</span>
+        </div>
+        <div class="combo-bar"><span id="combo-bar-fill"></span></div>
+    </div>
+
+    <div id="floating-layer" aria-hidden="true"></div>
+
+    <div id="top-actions">
+        <button id="mute-toggle" class="icon-button" type="button" aria-pressed="false" title="切換音效與音樂 (M)">🔊</button>
+        <button id="pause-toggle" class="icon-button" type="button" aria-pressed="false" title="暫停 / 繼續 (Esc / P)" disabled>暫停</button>
+        <button id="store-toggle" class="icon-button" type="button" aria-expanded="false">商店</button>
+        <button id="base-toggle" class="icon-button" type="button" aria-expanded="false">基地</button>
+        <button id="skin-toggle" class="icon-button" type="button" aria-expanded="false">換裝</button>
+        <button id="honor-toggle" class="icon-button" type="button" aria-expanded="false" title="成就徽章牆與排行榜">🏆 榮譽</button>
+    </div>
+
+    <section id="honor-panel" hidden aria-label="成就與排行榜">
+        <h2 class="panel-title">榮譽殿堂</h2>
+        <p class="panel-copy">解鎖成就可獲得金幣獎勵；排行榜記錄本機前 10 名（🤖 為城市對手）。</p>
+        <div class="honor-tabs" role="tablist">
+            <button class="honor-tab active" data-honor-tab="badges" type="button">🎖️ 成就徽章</button>
+            <button class="honor-tab" data-honor-tab="leaderboard" type="button">🏅 排行榜</button>
+        </div>
+        <div class="honor-page" data-honor-page="badges">
+            <div id="badge-summary"></div>
+            <div id="badge-wall"></div>
+        </div>
+        <div class="honor-page" data-honor-page="leaderboard" hidden>
+            <div class="honor-name-row">
+                <label for="honor-name-input">玩家名稱</label>
+                <input id="honor-name-input" type="text" maxlength="12" autocomplete="off">
+                <button id="honor-name-save" class="base-action" type="button">更新</button>
+            </div>
+            <ol id="leaderboard-list"></ol>
+        </div>
+        <span id="honor-status" aria-live="polite"></span>
+    </section>
+
+    <section id="store-panel" hidden aria-label="道具商店">
+        <h2 class="panel-title">道具商店</h2>
+        <p class="panel-copy">購買道具後會加入庫存，遊戲中可按 1–5 使用。</p>
+        <p class="store-balance">🪙 餘額：<span id="store-balance">0</span></p>
+        <div class="store-item">
+            <div><h3>噴射背包</h3><p>飛行 <span id="jetpack-duration">7</span> 秒；高空吸附專屬金幣軌跡。</p><small class="store-stock">庫存 ×<span data-inventory-count="jetpack">0</span></small></div>
+            <button class="buy-button" data-item="jetpack" type="button">🪙 30</button>
+        </div>
+        <div class="store-item">
+            <div><h3>彈跳鞋</h3><p>持續 <span id="shoes-duration">12</span> 秒，跳躍高度 3.2 格，可跳上車頂並吸附同軌金幣。</p><small class="store-stock">庫存 ×<span data-inventory-count="shoes">0</span></small></div>
+            <button class="buy-button" data-item="shoes" type="button">🪙 25</button>
+        </div>
+        <div class="store-item">
+            <div><h3>免死盾牌</h3><p>抵擋一次碰撞並獲得格擋加分，不會中斷本局。</p><small class="store-stock">庫存 ×<span data-inventory-count="board">0</span></small></div>
+            <button class="buy-button" data-item="board" type="button">🪙 40</button>
+        </div>
+        <div class="store-item">
+            <div><h3>磁鐵</h3><p>持續 10 秒，自動吸引半徑內的所有金幣。</p><small class="store-stock">庫存 ×<span data-inventory-count="magnet">0</span></small></div>
+            <button class="buy-button" data-item="magnet" type="button">🪙 35</button>
+        </div>
+        <div class="store-item">
+            <div><h3>衝浪滑板</h3><p>持續 8 秒，高速衝刺並加快背景音樂節拍。</p><small class="store-stock">庫存 ×<span data-inventory-count="surfboard">0</span></small></div>
+            <button class="buy-button" data-item="surfboard" type="button">🪙 45</button>
+        </div>
+        <span id="store-status"></span>
+    </section>
+
+    <section id="base-panel" hidden aria-label="玩家基地">
+        <h2 class="panel-title">玩家基地</h2>
+        <p class="panel-copy">每日挑戰、收藏造型與道具強化。</p>
+        <div class="base-tabs" role="tablist">
+            <button class="base-tab active" data-base-tab="daily" type="button">每日</button>
+            <button class="base-tab" data-base-tab="missions" type="button">任務</button>
+            <button class="base-tab" data-base-tab="collection" type="button">收藏</button>
+            <button class="base-tab" data-base-tab="upgrades" type="button">升級</button>
+        </div>
+        <div class="base-page" data-base-page="daily">
+            <div class="daily-card">
+                <div class="mission-head"><strong>每日登入獎勵</strong><span id="streak-label">連續登入 0 天</span></div>
+                <p class="daily-reward" id="daily-reward-label">領取今日金幣獎勵</p>
+                <button id="daily-claim" class="base-action" type="button">領取獎勵</button>
+            </div>
+            <div id="daily-missions"></div>
+        </div>
+        <div class="base-page" data-base-page="missions" hidden>
+            <p class="panel-copy">完成每日目標可領金幣。任務每日更新，進度跨局累積。</p>
+            <div id="mission-list"></div>
+        </div>
+        <div class="base-page" data-base-page="collection" hidden>
+            <p class="panel-copy">解鎖角色外觀、滑板與場景主題；已解鎖項目可隨時裝備。</p>
+            <div id="collection-list"></div>
+        </div>
+        <div class="base-page" data-base-page="upgrades" hidden>
+            <p class="panel-copy">升級效果永久保留，並強化之後拾取或購買的道具。</p>
+            <div id="upgrade-list"></div>
+        </div>
+        <span id="base-status" aria-live="polite"></span>
+    </section>
+
+    <section id="skin-panel" hidden aria-label="角色換裝">
+        <h2 class="panel-title">換裝</h2>
+        <div class="wardrobe-tabs">
+            <button class="wardrobe-tab active" type="button" data-wardrobe="character">服裝</button>
+            <button class="wardrobe-tab" type="button" data-wardrobe="board">滑板</button>
+            <span id="wardrobe-coins"></span>
+        </div>
+        <div id="wardrobe-list" class="wardrobe-grid"></div>
+        <p id="wardrobe-status" class="panel-copy" aria-live="polite"></p>
+        <details class="skin-upload">
+            <summary>進階：自訂身體貼圖</summary>
+            <p class="panel-copy">選擇 PNG 或 JPG 貼圖，套用到角色身體（服裝不受影響）。</p>
+            <label class="skin-button" for="skinUpload">選擇圖片</label>
+            <input type="file" id="skinUpload" accept="image/png,image/jpeg">
+            <span id="skin-status">尚未選擇圖片</span>
+        </details>
+    </section>
+    <div id="game-toast" role="status" aria-live="polite"></div>
+
+    <!-- 特技桿 QTE 指法面板 -->
+    <div id="qte-panel" hidden></div>
+
+    <!-- 連招卷軸 -->
+    <div id="combo-balloon" hidden aria-live="polite">
+        <strong id="combo-balloon-title">TRICK!</strong>
+        <div id="combo-balloon-tricks"></div>
+        <span id="combo-balloon-score"></span>
+    </div>
+
+    <!-- 開場動畫對話泡泡 -->
+    <div id="intro-bubble-player" class="intro-bubble" hidden></div>
+    <div id="intro-bubble-monster" class="intro-bubble" hidden></div>
+    <div id="intro-flash" aria-hidden="true"></div>
+
+    <div id="touch-actions" aria-label="觸控動作">
+        <button id="touch-trick" type="button">特技<br><small>空中點</small></button>
+    </div>
+
+    <div id="mystery-reveal" hidden aria-live="polite">
+        <div class="mystery-card">
+            <div class="mystery-rays" aria-hidden="true"></div>
+            <div id="mystery-icon" class="mystery-icon">🎁</div>
+            <div class="mystery-text">
+                <strong id="mystery-title">神秘盲盒</strong>
+                <small id="mystery-detail">開箱中…</small>
+            </div>
+        </div>
+    </div>
+    <div id="achievement-stack" aria-live="polite"></div>
+
+    <section id="item-panel" aria-label="遊戲道具欄">
+        <div class="item-panel-head"><span>道具欄</span><small>持有數量 · 點擊或按 1–5 使用</small></div>
+        <div id="powerup-status" aria-live="polite"></div>
+        <div id="quickbar" aria-label="道具快捷列">
+            <button class="quick-button" data-use-item="jetpack" type="button">1 背包 ×<span>0</span></button>
+            <button class="quick-button" data-use-item="shoes" type="button">2 鞋子 ×<span>0</span></button>
+            <button class="quick-button" data-use-item="board" type="button">3 盾牌 ×<span>0</span></button>
+            <button class="quick-button" data-use-item="magnet" type="button">4 磁鐵 ×<span>0</span></button>
+            <button class="quick-button" data-use-item="surfboard" type="button">5 衝浪 ×<span>0</span></button>
+        </div>
+    </section>
+
+    <div id="speed-lines" aria-hidden="true"></div>
+
+    <section id="pause-overlay" class="overlay" hidden aria-labelledby="pause-title">
+        <div class="dialog">
+            <p class="eyebrow">PAUSED</p>
+            <h2 id="pause-title">遊戲暫停</h2>
+            <p class="dialog-description">按下「繼續遊戲」或按 Esc / P 鍵即可回到跑道。</p>
+            <div class="dialog-actions">
+                <button id="resume-button" class="primary-button" type="button">繼續遊戲</button>
+                <button id="pause-restart-button" class="secondary-button" type="button">重新開始</button>
+                <button id="pause-title-button" class="secondary-button" type="button">🏠 回主畫面</button>
+                <button id="pause-mute-button" class="secondary-button" type="button">音效：開啟</button>
+                <button id="comic-toggle-button" class="secondary-button" type="button">日式動畫風格：開啟</button>
+                <button id="pause-guide-button" class="secondary-button" type="button">遊戲說明</button>
+            </div>
+            <div id="pause-guide" hidden></div>
+        </div>
+    </section>
+
+    <!-- 開始畫面：只有標題與「點擊開始」，背景是玩家與怪物的開場小動畫 -->
+    <section id="title-screen" aria-label="開始畫面">
+        <div class="title-logo">
+            <span class="title-eyebrow">CITY DASH</span>
+            <h1>地鐵疾行</h1>
+        </div>
+        <p class="title-tap">點擊畫面任意處開始<small>タップしてスタート</small></p>
+        <p class="title-hint">暫停選單（Esc）裡有完整操作說明</p>
+    </section>
+    <div id="guide-template" hidden>
+        <div id="start-guide" class="guide">
+                <section class="guide-card">
+                    <h3>🎮 基本操作</h3>
+                    <ul>
+                        <li><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> 換軌（空中也能換）</li>
+                        <li><kbd>↑</kbd> / <kbd>W</kbd> / <kbd>Space</kbd> 跳躍</li>
+                        <li><kbd>↓</kbd> / <kbd>S</kbd> 滑行；空中按 = 快速落地</li>
+                        <li><kbd>1</kbd>–<kbd>5</kbd> 使用道具 · <kbd>Esc</kbd> 暫停 · <kbd>M</kbd> 靜音 · <kbd>V</kbd> 動畫描邊開關</li>
+                    </ul>
+                </section>
+                <section class="guide-card">
+                    <h3>🤸 空中特技</h3>
+                    <ul>
+                        <li>跳起後按 <kbd>↑</kbd> 前空翻、<kbd>Z</kbd> 360 轉體、<kbd>X</kbd> 超人、<kbd>C</kbd> 螺旋翻</li>
+                        <li>特技沒轉完就落地 → <b>BAIL!</b> 連招歸零</li>
+                        <li>落地瞬間按 <kbd>↓</kbd> = <b>MANUAL</b>，連招不中斷</li>
+                    </ul>
+                </section>
+                <section class="guide-card">
+                    <h3>🛹 特技桿 QTE（三種題型）</h3>
+                    <ul>
+                        <li>跑上紅色特技桿會自動滑行，出題時進入<b>子彈時間</b>；方向鍵照常移動，<kbd>Space</kbd> 照常起跳</li>
+                        <li><b>圓環</b>：外圈縮到與內圈重疊的瞬間，按下圈內的 <kbd>J</kbd>／<kbd>K</kbd>／<kbd>L</kbd></li>
+                        <li><b>技能檢定</b>：指針轉進白色區域時按 <kbd>Space</kbd>（或 J／K／L），金色窄區＝<b>極</b></li>
+                        <li><b>連打</b>：時限內連按 <kbd>Space</kbd>／<kbd>J</kbd>／<kbd>K</kbd>／<kbd>L</kbd> 把平衡條推滿</li>
+                        <li>失手、逾時或<b>出題中途離開橫桿</b> = 失敗，隨機獲得減益：🔒封刀（不能揮刀）／🌀混亂（左右顛倒）／💔破綻（受傷加倍）</li>
+                    </ul>
+                </section>
+                <section class="guide-card">
+                    <h3>💥 連招 Combo</h3>
+                    <ul>
+                        <li>金幣、特技、特技桿招式、近身擦過都會累積到連招彩池</li>
+                        <li>每多一招倍率 +1；停手 2.6 秒自動入帳，漫畫對話框會寫出整串連招</li>
+                        <li>撞到障礙或摔車 → 彩池全沒並扣 1 顆心（正面撞列車扣 2 顆）；心歸零就倒下</li>
+                        <li>🎁 盲盒隨機大獎 · 加速板 · 列車車頂都能多拿分</li>
+                    </ul>
+                </section>
+                <section class="guide-card guide-card-wide">
+                    <h3>⚔️ 太刀砍殺（肉鴿）</h3>
+                    <ul>
+                        <li><kbd>J</kbd> / <kbd>F</kbd> / 滑鼠左鍵 揮刀，連按打出 <b>三段連斬</b>，第三刀附劍氣；空中揮刀 = <b>迴旋斬</b></li>
+                        <li><b>拔刀斬</b>：按住 <kbd>J</kbd>（或 <kbd>Q</kbd>）納刀蓄力、時間變慢，放開瞬間一閃衝刺；蓄得越久越強（壱→弐→参），停格後整排敵人、路障、列車一起斬斷，弐段以上可無視 Boss 防禦</li>
+                        <li>路上會冒出小鬼、衝鋒鬼、蝙蝠、吐球怪與巨漢；斬殺得 XP、金幣與連招，<b>被碰到扣 1 顆心</b>，心歸零就結束</li>
+                        <li>升級時暫停並 <b>三選一天賦</b>（劍氣、範圍、暴擊、吸血、雷擊、金幣、鐵壁…），能堆疊成各種流派</li>
+                        <li>連殺累積「鬼神」值，滿了進入 <b>鬼神化</b>：加速、無敵、撞到列車直接撞飛</li>
+                        <li>約每 1150 m 出現 Boss：死神騎士 → 鐵骸機兵 → 天眼母艦輪流登場，每輪變強</li>
+                        <li>第 3 隻 Boss 起會發動 <b>鍔迫り合い</b>：子彈時間中依序按下畫面上的按鍵（↑↓←→／J／K），成功＝重創並讓 Boss 破綻，失敗＝扣血</li>
+                    </ul>
+                </section>
+                <p class="guide-touch">📱 觸控：輕點畫面 / 右下「斬」鈕 = 揮刀，按住不放 = 拔刀斬蓄力；左右滑換軌、上滑跳、下滑滑行；特技桿上滑動 = 輸入方向，沒有指令時左右/下滑跳下橫桿。</p>
+            </div>
+    </div>
+
+    <section id="game-overlay" class="overlay" aria-labelledby="overlay-title" hidden>
+        <div class="dialog">
+            <p class="eyebrow">CITY DASH</p>
+            <h1 id="overlay-title">地鐵疾行</h1>
+            <p id="overlay-detail" class="dialog-description">躲開列車、在空中耍特技、站上特技桿秀招——招式越多倍率越高！</p>
+            <p id="selected-scene" class="dialog-description">目前場景：都市白天</p>
+            <div id="result-panel" hidden>
+                <div class="result-score-block">
+                    <span class="result-label">TOTAL SCORE</span>
+                    <span id="result-score" class="result-score">0</span>
+                    <span id="result-best-badge" class="new-best" hidden>NEW BEST!</span>
+                </div>
+                <div class="result-grid">
+                    <div class="result-row"><span>📏 距離</span><strong data-result="distance">0</strong></div>
+                    <div class="result-row"><span>🪙 金幣</span><strong data-result="coins">0</strong></div>
+                    <div class="result-row"><span>🔥 最長連鎖</span><strong data-result="maxCombo">0</strong></div>
+                    <div class="result-row"><span>⚔️ 斬殺小怪</span><strong data-result="kills">0</strong></div>
+                    <div class="result-row"><span>☠️ 擊敗 Boss</span><strong data-result="bosses">0</strong></div>
+                    <div class="result-row"><span>🛤️ 滑軌</span><strong data-result="grinds">0</strong></div>
+                    <div class="result-row"><span>💥 最高倍率</span><strong data-result="maxChainMult">0</strong></div>
+                    <div class="result-row"><span>💨 近身擦過</span><strong data-result="nearMiss">0</strong></div>
+                    <div class="result-row"><span>🤸 空中特技</span><strong data-result="stunts">0</strong></div>
+                    <div class="result-row"><span>🎁 開啟盲盒</span><strong data-result="mystery">0</strong></div>
+                    <div class="result-row result-row-wide"><span>✨ 連鎖入帳＋盲盒加分</span><strong data-result="bonus">0</strong></div>
+                </div>
+                <div id="result-rank" class="result-rank"></div>
+                <div id="result-name" class="result-name" hidden>
+                    <input id="result-name-input" type="text" maxlength="12" autocomplete="off" aria-label="排行榜名稱">
+                    <button id="result-name-save" class="base-action" type="button">儲存名稱</button>
+                </div>
+                <div id="result-achievements" class="result-achievements"></div>
+                <p id="result-skip-hint" class="result-skip-hint">點擊結算面板可略過動畫</p>
+            </div>
+            <div class="dialog-actions">
+                <button id="start-button" class="primary-button" type="button">開始遊戲</button>
+                <button id="restart-button" class="primary-button" type="button" hidden>再玩一次</button>
+                <button id="result-honor-button" class="secondary-button" type="button" hidden>🏆 成就與排行</button>
+                <button id="result-title-button" class="secondary-button" type="button" hidden>🏠 回主畫面</button>
+            </div>
+        </div>
+    </section>
+
+    <div id="death-vignette" aria-hidden="true"></div>
+
+    <script type="module" src="./js/main.js"></script>
+</body>
+</html>
